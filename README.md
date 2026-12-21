@@ -2,7 +2,7 @@
 
 A browser-only JupyterLab extension for JupyterLite that connects Python notebooks and their data to Google Drive. Work in a web browser, keep notebooks on Drive, and resume work on another device. No JupyterLite fork, application backend, or local Python installation is required for end users.
 
-**Current version: 0.6.0-beta.15 (experimental candidate).** Built for JupyterLite 0.9.0b2, JupyterLab 4.7.0b2, Pyodide kernel 0.9.0b0 and Lumino Widgets 2.10.0.
+**Current version: 26.12.21 (experimental candidate).** Built for JupyterLite 0.9.0b2, JupyterLab 4.7.0b2, Pyodide kernel 0.9.0b0 and Lumino Widgets 2.10.0.
 
 **[Open the live demo](https://lmari.github.io/jupyterlite-google-drive/lab/index.html)** · [Student quickstart (Italian)](docs/student-quickstart-it.md) · [Install the extension](docs/distribution.md) · [Google Cloud setup](#google-cloud-setup)
 
@@ -391,3 +391,5 @@ License: [BSD 3-Clause](LICENSE).
 **Beta 18:** the contextual editing toolbar starts with Run in Python code cells (execute only the active cell without advancing). Variables is shown only in code cells; its independent sidebar remains available. Markdown cells show only Markdown tools.
 
 The left **Drive** tab offers **Rename item** and **Move item to trash** in the context menu of each authorized file or folder (right-click, or Shift+F10 on a focused row). Trash requires confirmation and is reversible from Google Drive; trashing a folder affects its contents, including items invisible to this app. Save and close native Drive notebooks first. Already opened local copies and mounted dependency labels are not renamed automatically; refresh or reopen them as needed. These operations use the existing `drive.file` authorization.
+
+Use **Help → About JupyterLite Google Drive** to see the installed extension version, license and project link. The version is taken from `package.json` at build time; rebuild and redeploy after changing it. This dialog is available without connecting to Google.

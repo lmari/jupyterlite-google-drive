@@ -72,7 +72,7 @@ def main():
                         expect(page.get_by_role("tab",name="dati.csv",exact=True)).to_have_attribute("data-drive-origin","linked",timeout=30000)
                         # The local file browser must show the file in its root.
                         page.get_by_role("tab",name="File Browser (Ctrl+Shift+F)").click()
-                        expect(page.locator(".jp-DirListing-item").filter(has_text="dati.csv")).to_be_visible(timeout=30000)
+                        expect(page.locator(".jp-FileBrowser .jp-DirListing-item").filter(has_text="dati.csv")).to_be_visible(timeout=30000)
                         command(page,"Open folder")
                         editor.click()
                         command(page,"Save current datafile")
@@ -99,7 +99,7 @@ def main():
                         page.keyboard.press("Control+s")
                         assert fake.writes == 0, "Standard Save on a folder-opened notebook must be local"
                         page.get_by_role("tab",name="File Browser (Ctrl+Shift+F)").click()
-                        expect(page.locator(".jp-DirListing-item").filter(has_text="remote.ipynb")).to_be_visible(timeout=30000)
+                        expect(page.locator(".jp-FileBrowser .jp-DirListing-item").filter(has_text="remote.ipynb")).to_be_visible(timeout=30000)
                         command(page,"Open native notebook (experimental)")
                         dialog(page,"Experimental remote editor")
                         dialog(page,"Opened native notebook")

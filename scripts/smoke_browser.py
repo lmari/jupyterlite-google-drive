@@ -1,5 +1,6 @@
 """Browser smoke test: menu registration and local notebook."""
 import argparse
+import json
 import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +30,16 @@ def main():
                     try:
                         page.goto(url, wait_until="domcontentloaded", timeout=120000)
                         expect(page.locator(".jp-Notebook").first).to_be_visible(timeout=120000)
+                        # About must work without Google authorization and match the built package.
+                        version=json.loads((site / "extensions/jupyterlite-google-drive/package.json").read_text())["version"]
+                        page.locator(".lm-MenuBar-item").filter(has_text=re.compile(r"^Help$")).click()
+                        page.get_by_role("menuitem",name="About JupyterLite Google Drive",exact=True).click()
+                        about=page.get_by_role("dialog")
+                        expect(about).to_contain_text("Version: "+version)
+                        expect(about).to_contain_text("License: BSD-3-Clause")
+                        expect(about.get_by_role("link",name="Project documentation and source code")).to_have_attribute("href","https://github.com/lmari/jupyterlite-google-drive")
+                        about.get_by_role("button",name="Ok",exact=True).click()
+                        expect(about).to_have_count(0)
                         page.locator(".lm-MenuBar-item").filter(has_text="File").first.click()
                         # Lumino submenu items have aria-haspopup, but no
                         # menuitem role. Select the actual visible label.

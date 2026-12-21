@@ -1,9 +1,10 @@
+import packageInfo from '../package.json';
 import {showDialog, Dialog, InputDialog} from '@jupyterlab/apputils';
 import {PageConfig} from '@jupyterlab/coreutils';
 import {IDocumentManager} from '@jupyterlab/docmanager';
 import {IMainMenu} from '@jupyterlab/mainmenu';
 import {INotebookTracker} from '@jupyterlab/notebook';
-import {Menu} from '@lumino/widgets';
+import {Menu, Widget} from '@lumino/widgets';
 import {IKernelSpecs} from '@jupyterlite/services';
 import {installDualMount} from './dual-mount.js';
 import {documentOrigin,decorateDocument,installOriginStyles} from './document-origin.js';
@@ -590,10 +591,39 @@ const plugin = {
     void auth.prepare().then(() => {prepared = true;refreshSidebar();}).catch(e => {preparationError = String(e.message || e);refreshSidebar();});
   }
 };
+const aboutPlugin={
+  id:'jupyterlite-google-drive:about',
+  autoStart:true,
+  requires:[IMainMenu],
+  activate(app,menu) {
+    const command='jupyterlite-google-drive:about';
+    app.commands.addCommand(command,{
+      label:'About JupyterLite Google Drive',
+      execute:()=>{
+        const body=document.createElement('div');
+        for(const text of [
+          `Version: ${packageInfo.version}`,
+          packageInfo.description,
+          `License: ${packageInfo.license}`,
+          'Experimental software. Local notebooks are stored in this browser; Google Drive access uses your authorization.'
+        ]) {
+          const paragraph=document.createElement('p');
+          paragraph.textContent=text;body.append(paragraph);
+        }
+        const link=document.createElement('a');
+        link.href='https://github.com/lmari/jupyterlite-google-drive';
+        link.textContent='Project documentation and source code';
+        link.target='_blank';link.rel='noopener noreferrer';body.append(link);
+        return showDialog({title:'About JupyterLite Google Drive',body:new Widget({node:body}),buttons:[Dialog.okButton()]});
+      }
+    });
+    menu.helpMenu.addGroup([{command}],80);
+  }
+};
 const dualMountPlugin={
   id:'jupyterlite-google-drive:dual-mount',
   autoStart:true,
   requires:[IKernelSpecs],
   activate:(_app,specs)=>installDualMount(specs)
 };
-export default [dualMountPlugin,plugin,editingTools,variableInspector];
+export default [dualMountPlugin,plugin,editingTools,variableInspector,aboutPlugin];
