@@ -61,7 +61,7 @@ def main():
                         expect(workspace.get_by_role("list",name="Folder contents")).to_be_visible()
                         expect(workspace.get_by_role("button",name="Open folder Exercises",exact=True)).to_be_enabled(timeout=30000)
                         workspace.get_by_role("button",name="Open folder Exercises",exact=True).click()
-                        expect(workspace.get_by_role("heading",name="JupyterLite / Exercises",exact=True)).to_be_visible(timeout=30000)
+                        expect(workspace.get_by_label("Current Drive folder")).to_have_text("JupyterLite / Exercises",timeout=30000)
                         expect(workspace.get_by_text("No authorized files in this folder.",exact=True)).to_be_visible()
                         workspace.get_by_role("button",name="Up one folder",exact=True).click()
                         expect(workspace.get_by_role("button",name="Open remote.ipynb",exact=True)).to_be_enabled(timeout=30000)
