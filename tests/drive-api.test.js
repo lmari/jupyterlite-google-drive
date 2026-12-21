@@ -140,3 +140,34 @@ test('editable datafile format is explicitly limited to UTF-8 text',async()=>{
   assert.ok(!isTextDatafile('image.png'));
   assert.throws(()=>decodeTextData(Uint8Array.of(255)));
 });
+
+test('renames files and folders by ID without changing their contents',async()=>{
+  for(const mimeType of ['text/plain','application/vnd.google-apps.folder']) {
+    const {api,calls}=mock({...meta,mimeType,capabilities:{canRename:true}},{name:'new name'});
+    await api.rename('a/b',' new name ');
+    assert.match(calls[1].url,/a%2Fb\?/);
+    assert.equal(calls[1].opts.method,'PATCH');
+    assert.deepEqual(JSON.parse(calls[1].opts.body),{name:'new name'});
+  }
+});
+test('trash is a reversible metadata update, never DELETE',async()=>{
+  const {api,calls}=mock(meta,{trashed:true});
+  await api.trash('abc');
+  assert.equal(calls[1].opts.method,'PATCH');
+  assert.deepEqual(JSON.parse(calls[1].opts.body),{trashed:true});
+});
+test('metadata actions reject invalid names and denied or trashed items',async()=>{
+  const {api,calls}=mock();
+  for(const name of ['', ' ', '.', '..', 'a/b', 'a\\b', 'a\n']) await assert.rejects(api.rename('abc',name),/Invalid/);
+  assert.equal(calls.length,0);
+  for(const action of ['rename','trash']) for(const current of [{...meta,trashed:true},{...meta,capabilities:{canRename:false,canTrash:false}}]) {
+    const m=mock(current);
+    await assert.rejects(m.api[action]('abc','valid'),/not permitted/);
+    assert.equal(m.calls.length,1);
+  }
+});
+test('metadata update errors propagate without retry',async()=>{
+  const {api,calls}=mock(meta,{status:403});
+  await assert.rejects(api.trash('abc'),/403/);
+  assert.equal(calls.length,2);
+});

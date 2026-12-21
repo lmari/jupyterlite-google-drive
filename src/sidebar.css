@@ -1,0 +1,109 @@
+.jp-GoogleDriveSidebar.jp-GoogleDriveSidebar-files {
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.jp-GoogleDriveBrowser {
+  height: 100%;
+  min-height: 0;
+}
+
+.jp-GoogleDriveBrowser-toolbar {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.jp-GoogleDriveBrowser-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--jp-border-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.jp-GoogleDriveBrowser-tool:hover:enabled {
+  background: var(--jp-layout-color2);
+}
+
+.jp-GoogleDriveBrowser button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.jp-GoogleDriveBrowser button:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jp-GoogleDriveBrowser-status,
+.jp-GoogleDriveBrowser-note,
+.jp-GoogleDriveBrowser-empty {
+  padding: 6px 12px;
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+  flex-shrink: 0;
+}
+
+.jp-GoogleDriveBrowser .jp-GoogleDriveBrowser-connect {
+  margin: 4px 12px;
+  width: auto !important;
+}
+
+.jp-GoogleDriveBrowser-path {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jp-GoogleDriveBrowser-path > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jp-GoogleDriveBrowser .jp-DirListing {
+  min-height: 0;
+}
+
+.jp-GoogleDriveBrowser .jp-DirListing-item {
+  display: flex;
+  min-height: 28px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.jp-GoogleDriveBrowser .jp-DirListing-itemName,
+.jp-GoogleDriveBrowser .jp-id-name {
+  flex: 1 1 60%;
+  min-width: 0;
+}
+
+.jp-GoogleDriveBrowser .jp-DirListing-itemModified,
+.jp-GoogleDriveBrowser .jp-id-modified {
+  flex: 0 1 40%;
+  min-width: 0;
+  text-align: right;
+}
+
+.jp-GoogleDriveBrowser-srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+

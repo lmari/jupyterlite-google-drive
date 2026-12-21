@@ -65,7 +65,7 @@ export class DriveAPI {
         corpora: 'user',
         pageSize: '100',
         orderBy: 'modifiedTime desc',
-        fields: 'nextPageToken,incompleteSearch,files(id,name,modifiedTime,version,mimeType,capabilities(canEdit))'
+        fields: 'nextPageToken,incompleteSearch,files(id,name,modifiedTime,version,mimeType,capabilities(canEdit,canRename,canTrash))'
       });
       if (pageToken) params.set('pageToken', pageToken);
       const page = await (await this.request(base + '?' + params)).json();
@@ -89,7 +89,7 @@ export class DriveAPI {
       const params = new URLSearchParams({
         q: "trashed = false and " + quote(parent) + " in parents" + extra,
         spaces:'drive', corpora:'user', pageSize:'100',
-        orderBy:'folder,name', fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,capabilities(canEdit))'
+        orderBy:'folder,name', fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,capabilities(canEdit,canRename,canTrash))'
       });
       if(pageToken) params.set('pageToken',pageToken);
       const page = await (await this.request(base+'?'+params)).json();
@@ -100,6 +100,22 @@ export class DriveAPI {
       if(pageToken) seen.add(pageToken);
     } while(pageToken);
     return [...files.values()];
+  }
+  async rename(id, name) {
+    if (typeof name !== 'string' || !name.trim() || /[\\/\x00-\x1f\x7f]/.test(name) || ['.','..'].includes(name.trim()))
+      throw new Error('Invalid name.');
+    return this.changeMetadata(id, {name:name.trim()}, 'canRename');
+  }
+  async trash(id) {
+    return this.changeMetadata(id, {trashed:true}, 'canTrash');
+  }
+  async changeMetadata(id, changes, capability) {
+    const current=await this.metadata(id);
+    if(current.trashed || current.capabilities?.[capability]===false)
+      throw new Error('This item is trashed or the operation is not permitted. Refresh the folder.');
+    return (await this.request(`${base}/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed`, {
+      method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(changes)
+    })).json();
   }
   async createFolder(name,parent='root') {
     return (await this.request(base+'?fields=id,name,mimeType',{
@@ -114,7 +130,7 @@ export class DriveAPI {
     return folders[0] ?? await this.createFolder('JupyterLite');
   }
   async metadata(id) {
-    return (await this.request(`${base}/${encodeURIComponent(id)}?fields=id,name,version,modifiedTime,trashed,mimeType,size,capabilities(canEdit)`)).json();
+    return (await this.request(`${base}/${encodeURIComponent(id)}?fields=id,name,version,modifiedTime,trashed,mimeType,size,capabilities(canEdit,canRename,canTrash)`)).json();
   }
   async readData(id) {
     const before = await this.metadata(id);
@@ -172,7 +188,7 @@ export class DriveAPI {
     const current=validateDataMetadata(await this.metadata(id));
     if(current.capabilities?.canEdit===false || !version || current.version!==version)
       throw new Error('Remote file changed or is not writable. Keep the local copy and reopen from Drive.');
-    return (await this.request(`${upload}/${encodeURIComponent(id)}?uploadType=media&fields=id,name,version,modifiedTime,size,mimeType,capabilities(canEdit)`,{
+    return (await this.request(`${upload}/${encodeURIComponent(id)}?uploadType=media&fields=id,name,version,modifiedTime,size,mimeType,capabilities(canEdit,canRename,canTrash)`,{
       method:'PATCH',headers:{'Content-Type':current.mimeType},body:bytes
     })).json();
   }
@@ -187,7 +203,7 @@ export class DriveAPI {
       JSON.stringify({name,mimeType,...(parent?{parents:[parent]}:{})}) + '\r\n--' + boundary + '\r\nContent-Type: ' + mimeType + '\r\n\r\n';
     const body = new Blob([head,bytes,'\r\n--' + boundary + '--\r\n']);
     // POST always creates a new file, even if another file has the same name.
-    return (await this.request(`${upload}?uploadType=multipart&fields=id,name,version,modifiedTime,size,mimeType,capabilities(canEdit)`, {
+    return (await this.request(`${upload}?uploadType=multipart&fields=id,name,version,modifiedTime,size,mimeType,capabilities(canEdit,canRename,canTrash)`, {
       method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body
     })).json();
   }

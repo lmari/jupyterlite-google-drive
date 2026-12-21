@@ -99,13 +99,14 @@ const plugin = {
     const add = (name, label, fn) => {
       const id = 'jupyterlite-google-drive:' + name;
       commandIds.push(id);
-      const enabled=()=>!busy && (name==='connect'?prepared:
+      const enabled=(args={})=>!busy &&
+        (!['rename-item','trash-item'].includes(name) || authorizedFiles.some(f=>f.id===args.fileId && f.capabilities?.[name==='rename-item'?'canRename':'canTrash']!==false)) && (name==='connect'?prepared:
         name==='renew'?prepared&&auth.hasAccount:
         name==='disconnect'?auth.hasAccount:
         name==='save-current-notebook'?auth.status==='connected'&&!!activeNotebook():
         name==='save-current-datafile'?auth.status==='connected'&&!!activeData():
         ['recover','download-notebook','download-output','notebook-status'].includes(name)?true:auth.status==='connected');
-      app.commands.addCommand(id, {label:args=>args.inDriveMenu?label.replace(/^Google Drive: /,''):label, isEnabled:enabled, execute:args=>enabled()?run(fn)(args):undefined});
+      app.commands.addCommand(id, {label:args=>args.inDriveMenu?label.replace(/^Google Drive: /,''):label, isEnabled:enabled, execute:args=>enabled(args)?run(fn)(args):undefined});
       return {command: id};
     };
     const connect = add('connect', 'Google Drive: Connect', async () => {
@@ -502,6 +503,30 @@ const plugin = {
       await drive.createFolder(name,folder.id);
       await loadFolder();
     });
+    for(const action of ['rename','trash']) add(action+'-item','Google Drive: '+(action==='rename'?'Rename item':'Move item to trash'),async(args={})=>{
+      const file=authorizedFiles.find(f=>f.id===args.fileId);
+      if(!file) throw new Error('Refresh the folder and choose an item.');
+      const checkOpen=()=>{
+        if(nativePanels.size || native.hasPendingSave)
+          throw new Error('Save and close Google Drive notebooks before renaming or moving items to trash.');
+      };
+      checkOpen();
+      if(action==='rename') {
+        const result=await InputDialog.getText({title:'Rename '+file.name,label:'New name',text:file.name,okLabel:'Rename'});
+        if(!result.button.accept || result.value===file.name) return;
+        checkOpen();
+        await drive.rename(file.id,result.value);
+      } else {
+        const result=await showDialog({title:'Move to Google Drive trash?',
+          body:`Move "${file.name}" to trash?`+(file.mimeType===folderMime?' This also affects all contents of this folder, including items not visible to this app.':'')+' You can restore it in Google Drive.',
+          buttons:[Dialog.cancelButton(),Dialog.warnButton({label:'Move to trash'})]});
+        if(!result.button.accept) return;
+        checkOpen();
+        await drive.trash(file.id);
+      }
+      authorizedFiles=[];listLoaded=false;native.setFolderFiles([]);
+      await loadFolder();
+    });
     sidebar=new DriveSidebar(app.commands,()=>{
       const panel=tracker.currentWidget;
       const hasNotebook=!!panel && !panel.isDisposed && app.shell.currentWidget===panel;
@@ -514,7 +539,7 @@ const plugin = {
         notebookName:hasNotebook?(info?.name || panel.context.path.split('/').pop()):'',
         current:!hasNotebook?'No active notebook':isNative?'Remote notebook — standard Save and autosave write to Drive':
           links.has(panel)?'Local copy — explicit Save to original writes to Drive':'Local notebook — browser storage',
-        files:auth.status==='connected'?authorizedFiles.map(f=>({id:f.id,name:f.name,readOnly:f.capabilities?.canEdit===false,
+        files:auth.status==='connected'?authorizedFiles.map(f=>({id:f.id,name:f.name,canRename:f.capabilities?.canRename!==false,canTrash:f.capabilities?.canTrash!==false,readOnly:f.capabilities?.canEdit===false,
           mimeType:f.mimeType, modified:f.modifiedTime?new Date(f.modifiedTime).toLocaleString():''})):[],
         folderPath:folders.map(f=>f.name).join(' / '),canGoUp:folders.length>1,loaded:listLoaded,data:native.listData(),outputs:native.listOutputs()};
     });

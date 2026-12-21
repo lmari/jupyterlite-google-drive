@@ -1,6 +1,7 @@
 import {isTextDatafile} from './drive-api.js';
-import {Widget} from '@lumino/widgets';
-import {folderIcon} from '@jupyterlab/ui-components';
+import {Widget, Menu} from '@lumino/widgets';
+import {folderIcon, notebookIcon, fileIcon, newFolderIcon, refreshIcon, caretUpIcon} from '@jupyterlab/ui-components';
+import './sidebar.css';
 
 const element = (tag,text) => {
   const node=document.createElement(tag);
@@ -22,6 +23,7 @@ export class DriveSidebar extends Widget {
     Object.assign(this.node.style,{overflow:'auto',padding:'12px',color:'var(--jp-ui-font-color1)',
       background:'var(--jp-layout-color1)',fontSize:'var(--jp-ui-font-size1)',boxSizing:'border-box'});
     this.commands=commands;this.state=state;
+    this.itemMenu=new Menu({commands});
     this.lastState='';
     this.advancedOpen=false;
     this.mode='files';
@@ -31,6 +33,7 @@ export class DriveSidebar extends Widget {
   dispose() {
     if (this.isDisposed) return;
     globalThis.clearInterval(this.timer);
+    this.itemMenu.dispose();
     super.dispose();
   }
   // Do not override Lumino Widget.show(), which controls actual visibility.
@@ -44,6 +47,8 @@ export class DriveSidebar extends Widget {
     const key=JSON.stringify([this.mode,s]);
     if (key===this.lastState) return;
     this.lastState=key;
+    this.itemMenu.close();
+    this.node.classList.toggle('jp-GoogleDriveSidebar-files',this.mode==='files');
     const body=element('div');
     Object.assign(body.style,{display:'flex',flexDirection:'column',gap:'8px'});
     const heading=element('h2','Google Drive');
@@ -68,61 +73,115 @@ export class DriveSidebar extends Widget {
     };
     const connected=s.auth==='connected';
     if(this.mode==='files') {
-      if(!connected) body.append(button(s.hasAccount?'Renew authorization':'Connect',s.hasAccount?'renew':'connect',s.prepared));
-      const path=element('h3',s.folderPath||'JupyterLite');
-      path.style.margin='4px 0';
-      body.append(path);
+      body.className='jp-GoogleDriveBrowser';
+      body.style.gap='0';
+      heading.remove();
+      status.classList.add('jp-GoogleDriveBrowser-status');
       const toolbar=element('div');
-      Object.assign(toolbar.style,{display:'flex',gap:'4px',flexWrap:'wrap'});
-      const tool=(label,command,enabled,args={})=>{
+      toolbar.className='jp-GoogleDriveBrowser-toolbar jp-FileBrowser-toolbar jp-Toolbar';
+      toolbar.setAttribute('role','toolbar');
+      toolbar.setAttribute('aria-label','Drive folder actions');
+      const tool=(label,command,icon,enabled,args={})=>{
         const b=button(label,command,enabled,args);
-        b.style.width='auto';
+        b.removeAttribute('style');
+        b.className='jp-GoogleDriveBrowser-tool';
+        b.title=label;
+        b.setAttribute('aria-label',label);
+        const text=element('span',label);
+        text.className='jp-GoogleDriveBrowser-srOnly';
+        b.replaceChildren(icon.element({tag:'span',width:'16px',height:'16px'}),text);
         toolbar.append(b);
       };
-      tool('Up one folder','open-folder',connected&&s.canGoUp,{up:true});
-      tool('Refresh folder','refresh-list',connected);
-      tool('New folder','new-folder',connected);
-      body.append(toolbar);
+      tool('New folder','new-folder',newFolderIcon,connected);
+      tool('Refresh folder','refresh-list',refreshIcon,connected);
+      tool('Up one folder','open-folder',caretUpIcon,connected&&s.canGoUp,{up:true});
+      body.prepend(toolbar);
       if(!connected) {
-        body.append(element('p','Connect to Google Drive to browse your JupyterLite folder.'));
-      } else {
-        const list=element('div');
-        list.setAttribute('role','list');
-        list.setAttribute('aria-label','Folder contents');
-        Object.assign(list.style,{display:'flex',flexDirection:'column',gap:'2px'});
-        const files=[...s.files].sort((a,b)=>
-          Number(b.mimeType==='application/vnd.google-apps.folder')-Number(a.mimeType==='application/vnd.google-apps.folder') ||
-          a.name.localeCompare(b.name));
-        for(const file of files) {
-          const folder=file.mimeType==='application/vnd.google-apps.folder';
-          const notebook=/\.ipynb$/i.test(file.name)&&!file.mimeType?.startsWith('application/vnd.google-apps.');
-          const item=element('div');
-          item.setAttribute('role','listitem');
-          const label=(folder?'📁 ':notebook?'📓 ':'📄 ')+file.name+(file.readOnly?' (read-only)':'');
-          const datafile=isTextDatafile(file.name)&&!file.mimeType?.startsWith('application/vnd.google-apps.');
-          if(folder||notebook||datafile) {
-            const b=button(label,folder?'open-folder':notebook?'open-folder-notebook':'open-datafile',true,folder?{folderId:file.id}:{fileId:file.id});
-            b.setAttribute('aria-label',(folder?'Open folder ':'Open ')+file.name);
-            b.title=file.name;
-            b.style.overflowWrap='anywhere';
-            item.append(b);
-          } else {
-            const line=element('div',label);
-            Object.assign(line.style,{padding:'5px 8px',overflowWrap:'anywhere'});
-            item.append(line);
+        const connect=button(s.hasAccount?'Renew authorization':'Connect',s.hasAccount?'renew':'connect',s.prepared);
+        connect.classList.add('jp-GoogleDriveBrowser-connect');
+        body.append(connect);
+      }
+      const path=element('div');
+      path.className='jp-BreadCrumbs jp-GoogleDriveBrowser-path';
+      path.setAttribute('aria-label','Current Drive folder');
+      path.title=s.folderPath||'JupyterLite';
+      path.append(folderIcon.element({tag:'span',width:'16px',height:'16px'}));
+      path.append(element('span',s.folderPath||'JupyterLite'));
+      body.append(path);
+      const listing=element('div');
+      listing.className='jp-DirListing';
+      const header=element('div');
+      header.className='jp-DirListing-header';
+      for(const [label,cls] of [['Name','name'],['Last Modified','modified']]) {
+        const cell=element('span',label);
+        cell.className='jp-DirListing-headerItem jp-id-'+cls;
+        header.append(cell);
+      }
+      listing.append(header);
+      const list=element('ul');
+      list.className='jp-DirListing-content';
+      list.setAttribute('aria-label','Folder contents');
+      list.setAttribute('aria-busy',String(!!s.busy));
+      const files=connected?[...s.files].sort((a,b)=>
+        Number(b.mimeType==='application/vnd.google-apps.folder')-Number(a.mimeType==='application/vnd.google-apps.folder') ||
+        a.name.localeCompare(b.name)):[];
+      for(const file of files) {
+        const folder=file.mimeType==='application/vnd.google-apps.folder';
+        const notebook=/\.ipynb$/i.test(file.name)&&!file.mimeType?.startsWith('application/vnd.google-apps.');
+        const datafile=isTextDatafile(file.name)&&!file.mimeType?.startsWith('application/vnd.google-apps.');
+        const item=element('li');
+        const row=folder||notebook||datafile
+          ?button('',folder?'open-folder':notebook?'open-folder-notebook':'open-datafile',true,folder?{folderId:file.id}:{fileId:file.id})
+          :element('div');
+        row.removeAttribute('style');
+        row.className='jp-DirListing-item';
+        row.title=file.name+(file.readOnly?' (read-only)':'');
+        if(row.tagName==='BUTTON') row.setAttribute('aria-label',(folder?'Open folder ':'Open ')+file.name);
+        const name=element('span');
+        name.className='jp-DirListing-itemName';
+        name.append((folder?folderIcon:notebook?notebookIcon:fileIcon).element({tag:'span',className:'jp-DirListing-itemIcon',width:'16px',height:'16px'}));
+        const label=element('span',file.name+(file.readOnly?' (read-only)':''));
+        label.className='jp-DirListing-itemText';
+        name.append(label);
+        const modified=element('span',file.modified||'—');
+        modified.className='jp-DirListing-itemModified';
+        modified.title=file.modified||'Modification time unavailable';
+        row.append(name,modified);
+        item.append(row);
+        row.tabIndex=0;
+        const openMenu=(x,y)=>{
+          if(s.busy || !connected) return;
+          this.itemMenu.close();
+          this.itemMenu.clearItems();
+          for(const action of ['rename','trash']) this.itemMenu.addItem({
+            command:'jupyterlite-google-drive:'+action+'-item',
+            args:{fileId:file.id,inDriveMenu:true}
+          });
+          this.itemMenu.open(x,y);
+        };
+        row.addEventListener('contextmenu',event=>{
+          event.preventDefault();event.stopPropagation();
+          row.focus();openMenu(event.clientX,event.clientY);
+        });
+        row.addEventListener('keydown',event=>{
+          if(event.key==='ContextMenu' || (event.shiftKey&&event.key==='F10')) {
+            event.preventDefault();event.stopPropagation();
+            const rect=row.getBoundingClientRect();openMenu(rect.left,rect.bottom);
           }
-          list.append(item);
-        }
-        body.append(list);
-        if(!files.length) body.append(element('div',s.busy?'Loading folder…':s.loaded?'No authorized files in this folder.':'Refresh to load the folder.'));
+        });
+        list.append(item);
+      }
+      if(!files.length) {
+        const empty=element('li',!connected?'Connect to Google Drive to browse your JupyterLite folder.':s.busy?'Loading folder…':s.loaded?'No authorized files in this folder.':'Refresh to load the folder.');
+        empty.className='jp-GoogleDriveBrowser-empty';
+        list.append(empty);
+      }
+      listing.append(list);
+      body.append(listing);
+      if(connected) {
         const note=element('div','Only files authorized for this app are visible.');
-        note.style.color='var(--jp-ui-font-color2)';
+        note.className='jp-GoogleDriveBrowser-note';
         body.append(note);
-        if(s.hasNotebook) {
-          const hint=element('div','Python: /local/<filename> reads browser storage; /drive/<filename> reads Google Drive (requires filesystem synchronization).');
-          hint.style.color='var(--jp-ui-font-color2)';
-          body.append(hint);
-        }
       }
       this.node.replaceChildren(body);
       return;

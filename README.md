@@ -26,6 +26,8 @@ If you are using an existing deployment, the site operator must configure Google
 
 Use the sidebar for routine operations. The **File > Google Drive** submenu provides everyday commands; **File > Google Drive (advanced)** contains local-copy, recovery and other less frequent operations. Both contain the same underlying commands used by the sidebar.
 
+The **Drive** tab follows the native File browser layout: a compact icon toolbar for creating a folder, refreshing and going up, the current folder path, and a scrollable list with Name and Last Modified columns. Folders appear first. Hover over an icon or a truncated filename for its full label; click a supported file or folder once to open it. Only files authorized for this app are listed. Advanced notebook and data status remains available from the advanced menu.
+
 ## Notebook editing tools
 
 A separate frontend plugin, packaged with the Drive extension, adds a compact editing toolbar to every notebook, including unconfigured local notebooks. Select a code cell to use **Complete**, **Help**, **Indent**, **Dedent**, **Undo** and **Redo**. Complete uses JupyterLab's native completion provider; execute imports first so the Python kernel can inspect available objects. **Ctrl+Space** invokes the same completion inside a code cell; the standard Tab shortcut remains available. Help sends a native kernel inspection request and displays its plain-text documentation in the right Help sidebar, labeled with the notebook of origin. Choose **Open in window** to read the same text in a scrollable dialog; if the sidebar cannot be displayed, the dialog opens directly. Help is a snapshot of the requested cursor, not a live documentation feed. Select a Markdown cell to use **Edit Markdown** or **Render Markdown** without a physical keyboard; rendering affects only the active Markdown cell, never adjacent Python code. The plugin uses native CodeMirror commands and JupyterLab services, not an external AI or language server. Availability of completions and documentation depends on the kernel. Physical tablet acceptance remains pending.
@@ -238,6 +240,67 @@ For a separate JupyterLite installation using the wheel, put the same JSON confi
 
 If authorization or Picker fails, see [Google Cloud troubleshooting and deployment notes](docs/google-cloud.md). Before allowing broader access, review Google's OAuth policies, user limits and verification requirements; testing mode is not a general public rollout.
 
+## Local development
+
+You can develop this project entirely on your computer and preview changes without publishing to GitHub Pages. Python and Node.js are build tools; notebooks still execute in the browser. The local HTTP server only serves static files, so no Jupyter server or custom backend is needed. Internet access is still needed to install dependencies, load externally hosted runtime resources and use Google services.
+
+### First run after cloning
+
+From the existing repository root (no need to clone again), use Node.js 22 and Python 3.12 to match CI:
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-build.txt build
+npm install
+npm run check
+npm test
+python scripts/build_demo.py
+python -m http.server 8000 --bind localhost --directory dist
+```
+
+If pyenv reports that `python3.12` exists in an installed version (for example `3.12.9`) but is not currently available, replace the first command with:
+
+```sh
+PYENV_VERSION=3.12.9 pyenv exec python -m venv .venv
+```
+
+Use the installed 3.12 version reported by pyenv. This selects it for this command only, without changing your global Python version. Then continue with `source .venv/bin/activate` and the remaining commands above.
+
+On Windows, create the environment with `py -3.12 -m venv .venv` and activate it with `.venv\Scripts\activate.bat` in Command Prompt or `.venv\Scripts\Activate.ps1` in PowerShell. Install the prerequisite Python and Node.js versions if those commands are unavailable. Use the versions declared in the repository's dependency files; there is no need to change the dependency pins for local development.
+
+Keep the server running and open **http://localhost:8000/lab/index.html**. Do not open `dist/lab/index.html` directly with a `file://` URL. Without Google configuration, you can already create, edit, execute and save local notebooks. Stop the server with Ctrl+C.
+
+### Edit, rebuild and reload
+
+Edit the extension in `src/` and example notebooks in `demo/notebooks/`. In a second terminal at the repository root, activate `.venv` again, then run:
+
+```sh
+npm run check
+npm test
+python scripts/build_demo.py
+```
+
+Reload the browser after the build completes. There is no automatic rebuild or live reload configured. The HTTP server can stay running between builds, but wait for the build to finish before using the page. The build replaces `dist/`; edit source files, not generated files. Running `npm run build` alone rebuilds the extension but does not regenerate the preview site. Rerun `npm install` or the pip installation command when the corresponding dependencies change.
+
+Local notebooks are saved in browser storage, not in this checkout. The localhost site does not share browser storage with GitHub Pages; use the same browser profile, hostname and port to return to your local work. Download important notebooks before clearing site data. If a reload still shows old assets, try a hard reload or a fresh browser profile; clearing site data can remove local notebooks.
+
+### Test Google Drive locally
+
+GitHub Actions variables are not included in a clone. Follow [Google Cloud setup, option B](#7-configure-the-application) to create the ignored `demo/jupyter-lite.json` with the three public configuration values, then rebuild. You can use the existing Cloud project if you can update its configuration:
+
+- Add `http://localhost` and `http://localhost:8000` to the OAuth client's authorized JavaScript origins, as described in [Google's local development setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid).
+- Allow `http://localhost:8000/*` in the browser API key's website restrictions, retaining the Picker requirements described above.
+- Use an eligible test account and keep the `drive.file` scope. Never put a client secret or access token in the configuration.
+
+Use the exact localhost URL above; changing the hostname or port requires matching Google configuration. Check the [real-account acceptance checklist](docs/acceptance.md) with disposable Drive files. Local development still connects to real Drive when configured, and remote saves modify those files.
+
+### Browser checks and publishing
+
+Run the browser checks in [Build and smoke test](#build-and-smoke-test) against an unconfigured build before adding local OAuth settings. To repeat that baseline later, temporarily move `demo/jupyter-lite.json` outside `demo/`, unset any `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_API_KEY` and `GOOGLE_DRIVE_APP_ID` environment variables, and rebuild. Restore your configuration and rebuild when returning to real-account testing. The smoke scripts start their own HTTP servers and use mocked Google services; they do not validate real OAuth.
+
+Building and serving locally does not deploy anything. During the experimental phase, commit on `main` as described in [AGENTS.md](AGENTS.md). A push to `main` runs CI and can also publish to Pages if `PAGES_ENABLED=true`; check that setting before pushing if you intend to keep changes local. Public OAuth deployment still requires the owner's approval.
+
 ## Build and smoke test
 
 End users need only a browser. To build this repository, use Python 3.11 or later and Node.js 22 or later. The direct dependency versions are specified in `requirements-build.txt` and `package.json`; the transitive dependency graph is not fully locked.
@@ -257,6 +320,7 @@ python scripts/smoke_browser.py
 python scripts/smoke_editing.py
 python scripts/smoke_variables_touch.py
 python scripts/smoke_drive.py
+python scripts/smoke_sidebar.py
 python scripts/smoke_mount.py
 python scripts/smoke_mount.py --transport service-worker
 python scripts/smoke_touch.py
@@ -266,6 +330,8 @@ python -m http.server 8000 --directory dist
 On Windows, activate the environment with `.venv\Scripts\activate`. On Linux, browser test dependencies may require `python -m playwright install --with-deps chromium firefox`. Open `http://localhost:8000/lab/index.html`. For a clean unconfigured smoke test, do not set OAuth configuration or add `demo/jupyter-lite.json` until after the tests.
 
 The build generates `labextension/`, `.extra-labextensions/` and `dist/` and checks that the federated extension and both demo notebooks are included. Publish only `dist/`, not local environments or source build directories.
+
+The build explicitly copies the three public Google settings from `demo/jupyter-lite.json` into the generated runtime configuration; a complete set of environment variables takes precedence. Run the build configuration regression tests with `python -m unittest discover -s tests -p 'test_*.py'`.
 
 ## Install into an independent JupyterLite site
 
@@ -323,3 +389,5 @@ License: [BSD 3-Clause](LICENSE).
 **Beta 17:** document tabs show a grey storage icon for local notebooks/text datafiles, a blue cloud with a downward arrow for a local copy linked to Google Drive, a grey crossed cloud for an expired link, and a blue cloud with upward arrow for a native remote notebook. Hover over the tab for the corresponding save semantics. Indicators leave the document name and original file-type icon unchanged. Remote associations remain session-only and are cleared on disconnect/account switch.
 
 **Beta 18:** the contextual editing toolbar starts with Run in Python code cells (execute only the active cell without advancing). Variables is shown only in code cells; its independent sidebar remains available. Markdown cells show only Markdown tools.
+
+The left **Drive** tab offers **Rename item** and **Move item to trash** in the context menu of each authorized file or folder (right-click, or Shift+F10 on a focused row). Trash requires confirmation and is reversible from Google Drive; trashing a folder affects its contents, including items invisible to this app. Save and close native Drive notebooks first. Already opened local copies and mounted dependency labels are not renamed automatically; refresh or reopen them as needed. These operations use the existing `drive.file` authorization.
